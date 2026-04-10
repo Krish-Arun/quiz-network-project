@@ -1,58 +1,52 @@
-# Multi-Client Online Quiz System with Real-Time Ranking
+# Multi-Client Online Quiz System
 
-Version 1 of a computer networks mini-project that turns a quiz app into a visible networking lab. The system uses Socket.IO for synchronized quiz delivery, implements application-layer reliability over WebSockets, measures live RTT and jitter, simulates packet loss and latency, and shows the effect of those network conditions in the UI and load tests.
+A lightweight real-time quiz app built for local demos. Players join from the user page, the admin controls the quiz from a separate dashboard, questions are pushed live over Socket.IO, and the leaderboard updates instantly with score and client latency.
 
-## Architecture
+## What It Does
 
-The repository is split into three packages:
+- Real-time client join with Socket.IO
+- Admin login and quiz controls
+- Create quiz questions from the admin panel
+- Push questions live to connected users
+- Submit answers and update scores immediately
+- Show per-user latency on the leaderboard
 
-- `server/`: Express + Socket.IO server, quiz coordination, metrics, reliability acknowledgements, SQLite persistence, Redis leaderboard fallback.
-- `client/`: React + Vite frontend with separate user and admin interfaces:
-  - **User Page** (`/`): Clean quiz interface showing only timer, questions, and answer options
-  - **Admin Page** (`/admin`): Dashboard with live leaderboard, per-user latency monitoring, and quiz controls
-- `loadtest/`: Simulated Socket.IO clients and a small stress harness for throughput and RTT checks.
+## App Views
 
-### Architecture diagram explanation
+### User Page
+`/`
 
-1. React clients connect to the Node.js server using Socket.IO.
-2. Each client sends sequence-numbered JSON messages such as `join_quiz`, `answer`, and `client_ping`.
-3. The server validates messages, applies network simulation on inbound/outbound traffic, stores quiz data in SQLite, and updates the leaderboard in Redis or in-memory fallback.
-4. The server broadcasts `question`, `leaderboard`, `server_pong`, `ack`, and `net_event` messages to keep all clients synchronized.
-5. The frontend computes RTT, jitter, retransmissions, packet-loss estimates, and displays them in the Network Inspector.
-6. Load-test clients simulate many users to measure concurrent behavior.
+- Enter a name and join the quiz
+- View the active question and timer
+- Submit an answer
 
-## Networking Concepts Demonstrated
+### Admin Page
+`/admin`
 
-- WebSocket-style full duplex communication with Socket.IO
-- Multi-client synchronization of quiz state and leaderboards
-- Application-layer reliability using sequence numbers, ACKs, retransmission timeouts, and unacknowledged queues
-- Application-level RTT and jitter measurement using `client_ping` / `server_pong`
-- Packet loss and latency simulation with visible retransmissions and delayed leaderboard updates
-- Server metrics for sockets, throughput, drops, retransmits, and RTT
+- Log in with the admin password
+- Create new questions
+- Start, stop, and move to the next question
+- View connected clients and the live leaderboard
+- Monitor client latency
 
-## User Interface
+## Tech Stack
 
-### User Page (`/`)
-The user interface provides a clean, distraction-free quiz experience:
-- Simple join screen with name input
-- Timer display showing remaining time for each question
-- Question text and multiple choice options
-- Submit button with visual feedback
-- No leaderboard or admin controls visible
+- Frontend: React + Vite
+- Backend: Node.js + Express
+- Real-time: Socket.IO
+- Persistence: SQLite
 
-### Admin Dashboard (`/admin`)
-The admin interface provides comprehensive quiz management and monitoring:
-- Authentication required (default password: `admin123`)
-- Live leaderboard with real-time score updates
-- Per-user latency monitoring with color-coded indicators:
-  - Green: < 100ms (good)
-  - Yellow: 100-250ms (warning)
-  - Red: > 250ms (poor)
-- Quiz control buttons (Start, Next Question, Stop)
-- Connected clients list
-- Question creation interface
+## How It Works
 
-## Repository Layout
+1. A client joins through the user page.
+2. The browser opens a Socket.IO connection to the server.
+3. The admin starts the quiz or creates new questions.
+4. The server broadcasts the current question to all connected users.
+5. Users submit answers through the same socket connection.
+6. The server checks answers, updates scores, and rebroadcasts the leaderboard.
+7. Clients periodically ping the server, and the measured round-trip time is shown as latency in the leaderboard.
+
+## Project Structure
 
 ```text
 .
@@ -60,18 +54,20 @@ The admin interface provides comprehensive quiz management and monitoring:
 |-- package.json
 |-- client/
 |   |-- package.json
-|   |-- index.html
 |   |-- vite.config.js
 |   `-- src/
-|       |-- main.jsx
 |       |-- App.jsx
+|       |-- main.jsx
 |       |-- styles.css
-|       |-- pages/
-|       |   |-- UserPage.jsx
-|       |   `-- AdminPage.jsx
-|       `-- components/
-|           |-- Admin.jsx
-|           `-- Leaderboard.jsx
+|       |-- components/
+|       |   |-- Admin.jsx
+|       |   |-- Leaderboard.jsx
+|       |   |-- NetInspector.jsx
+|       |   `-- Quiz.jsx
+|       `-- pages/
+|           |-- AdminPage.jsx
+|           |-- NotFound.jsx
+|           `-- UserPage.jsx
 |-- server/
 |   |-- package.json
 |   |-- index.js
@@ -84,21 +80,22 @@ The admin interface provides comprehensive quiz management and monitoring:
     `-- sim_clients.js
 ```
 
-## Run Instructions
+## Run Locally
 
-### Install all workspaces
+From the repo root:
 
 ```bash
 npm install
-```
-
-### Run server and client together from the repo root
-
-```bash
 npm run dev
 ```
 
-### Run individually
+App URLs:
+
+- User: http://localhost:5173/
+- Admin: http://localhost:5173/admin
+- Server health: http://localhost:4000/health
+
+You can also run the apps separately:
 
 ```bash
 cd server
@@ -112,53 +109,18 @@ npm install
 npm run dev
 ```
 
-### Access the application
-
-- **User Interface**: http://localhost:5173/
-- **Admin Dashboard**: http://localhost:5173/admin
-
-### Production-style start
-
-```bash
-npm start
-```
-
 ## Environment Variables
 
-Create a `.env` file inside `server/` if you want to override defaults:
+Create `server/.env` if you want to override the defaults:
 
 ```env
 PORT=4000
+CLIENT_ORIGIN=http://localhost:5173
 JWT_SECRET=quiz-demo-secret
 ADMIN_PASSWORD=admin123
-REDIS_URL=redis://127.0.0.1:6379
-CLIENT_ORIGIN=http://localhost:5173
 ```
 
-If Redis is unavailable, the server automatically falls back to in-memory leaderboard storage.
-
-## HTTP Endpoints
-
-- `GET /health`
-- `GET /metrics`
-- `POST /api/admin/login`
-
-Example metrics payload:
-
-```json
-{
-  "uptime": 123.45,
-  "socketsCount": 8,
-  "avgRTT_ms": 88.2,
-  "messagesPerSecond": 17.3,
-  "dropRate": 0.04,
-  "retransmits": 12
-}
-```
-
-## Load Testing
-
-Run the included load test after starting the server:
+## Load Test
 
 ```bash
 cd loadtest
@@ -166,10 +128,8 @@ npm install
 npm start -- --clients 100 --duration 15000
 ```
 
-The script prints average RTT, successful submissions, failed submissions, message throughput, and the server metrics snapshot.
+## Demo Notes
 
-## Notes
-
-- The project is intentionally instrumented for learning, so networking code is marked with comments such as `// NETWORK: retransmission logic`.
-- Leaderboard latency coloring in the UI helps visualize slower clients.
-- Admin controls let you change simulated packet loss and delay while clients are connected.
+- Default admin password: `admin123`
+- Latency colors on the leaderboard help visualize slower clients at a glance
+- SQLite is used for question and submission storage during local demos
